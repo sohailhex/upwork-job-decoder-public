@@ -1,0 +1,8 @@
+node_modules/
+dist/
+shots/
+android/signing/
+*.keystore
+*.apk
+*.exe
+.env

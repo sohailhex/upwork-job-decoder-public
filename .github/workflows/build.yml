@@ -1,0 +1,61 @@
+name: Build Upwork Job Decoder
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android APK
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install Android build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends openjdk-17-jdk-headless android-sdk-platform-23 aapt zipalign apksigner dalvik-exchange python3-pil zip
+      - run: npm ci
+      - run: npm test
+      - name: Restore signing key (optional secrets)
+        env:
+          KEYSTORE_B64: ${{ secrets.UJD_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.UJD_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            mkdir -p android/signing
+            echo "$KEYSTORE_B64" | base64 -d > android/signing/release.keystore
+            printf '%s' "$KEYSTORE_PASSWORD" > android/signing/password.txt
+          else
+            echo "::warning::No signing key secrets - a new key is generated, so this APK will not update an install signed with another key."
+          fi
+      - run: node android/build.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UpworkJobDecoder-Android-APK
+          path: dist/android/UpworkJobDecoder-*.apk
+          if-no-files-found: error
+
+  windows:
+    name: Windows installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx electron-builder --win nsis --x64 --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UpworkJobDecoder-Windows-Installer
+          path: dist/UpworkJobDecoder-Setup-*.exe
+          if-no-files-found: error

@@ -1,0 +1,56 @@
+{
+  "name": "upwork-job-decoder",
+  "productName": "Upwork Job Decoder",
+  "version": "1.1.0",
+  "description": "Paste an Upwork job post, learn every tool and term in it, see GitHub trends, and get a plan to deliver it.",
+  "main": "src/main/main.js",
+  "author": "Upwork Job Decoder",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "dist": "electron-builder --win nsis --x64",
+    "android": "node android/build.js",
+    "test:android": "node android/build.js && node android/test/phone.js"
+  },
+  "build": {
+    "appId": "com.jobdecoder.upworkjobdecoder",
+    "productName": "Upwork Job Decoder",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Upwork Job Decoder",
+      "artifactName": "UpworkJobDecoder-Setup-${version}.${ext}"
+    }
+  },
+  "devDependencies": {
+    "buffer": "^6.0.3",
+    "electron": "^45.8.1",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "puppeteer-core": "^26.3.0"
+  }
+}

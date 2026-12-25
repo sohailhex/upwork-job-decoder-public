@@ -1,0 +1,50 @@
+/* Phone layout, added after the desktop style sheet. */
+html, body { height: 100%; }
+body { font-size: 14.5px; -webkit-tap-highlight-color: transparent; }
+input[type=text], input[type=password], select, textarea { font-size: 16px; }
+.mini { padding: 6px 11px; } .btn { min-height: 40px; }
+
+#teacher { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 80; display: none; background: var(--bg); }
+#teacher.open { display: block; }
+.tutor header { padding-right: 58px; }
+.tutor-close { position: fixed; top: 10px; right: 10px; width: 40px; height: 40px; }
+
+@media (max-width: 760px), (max-height: 500px) {
+  #app { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "brand status" "view view" "nav nav"; height: 100%; }
+  .side { display: contents; }
+  .brand { grid-area: brand; padding: 9px 12px; background: var(--bg2); border-bottom: 1px solid var(--line); }
+  .logo { width: 30px; height: 30px; font-size: 16px; border-radius: 9px; }
+  .brand-sub { display: none; }
+  .side-foot { grid-area: status; margin: 0; justify-content: center; padding: 6px 10px; background: var(--bg2); border-bottom: 1px solid var(--line); max-width: 62vw; }
+  .pill-status { font-size: 11.5px; padding: 6px 9px; }
+  #ssBtn { display: none; }
+  #view { grid-area: view; padding: 14px 12px 28px; min-width: 0; }
+  #nav { grid-area: nav; flex-direction: row; gap: 0; background: var(--bg2); border-top: 1px solid var(--line); padding: 4px; }
+  .nav-item { flex: 1; min-width: 0; flex-direction: column; gap: 1px; padding: 5px 2px; font-size: 11px; align-items: center; text-align: center; position: relative; }
+  .nav-item .ico { font-size: 18px; }
+  .nav-item .badge { position: absolute; top: 1px; right: 8px; margin: 0; font-size: 10px; padding: 0 5px; }
+
+  .page-head { margin-bottom: 12px; } .page-head h1 { font-size: 19px; } .page-head .sub { display: none; }
+  .card { padding: 13px 13px; }
+  .analyze, .two, .settings-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .analyze > * { min-width: 0; }
+  .paste { position: static; }
+  .paste textarea { min-height: 190px; max-height: 45vh; }
+  #results { scroll-margin-top: 6px; }
+  .row > .grow { min-width: 140px; }
+  .tabs { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .tabs .tab { white-space: nowrap; flex: none; }
+  .progress { flex-wrap: wrap; }
+  .drawer { width: 100%; border-left: 0; }
+  .dr-head, .dr-body { padding-left: 13px; padding-right: 13px; }
+  .dr-head .xbtn { width: 40px; height: 40px; }
+  .tbl { display: block; overflow-x: auto; }
+  pre { max-width: 100%; overflow-x: auto; }
+  .md, .card { overflow-wrap: anywhere; }
+  .selpop { left: 10px !important; right: 10px; bottom: 74px; top: auto !important; width: auto; }
+  .selpop .btn { min-height: 46px; }
+  #toasts { left: 10px; right: 10px; top: 58px; bottom: auto; } .toast { max-width: none; }
+  .tutor { height: 100%; }
+  .tutor header, .tutor main, .tutor footer { padding-left: 12px; padding-right: 12px; }
+  .tutor header { padding-right: 58px; }
+}
