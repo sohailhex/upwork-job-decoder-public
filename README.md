@@ -2,6 +2,14 @@
 
 Paste an Upwork job post and get simple lessons for every tool in it, three proposals, a delivery plan and GitHub trends.
 
+## What's new in 1.2.0
+
+- **Choose your AI** next to **Analyze**, or leave it on Auto.
+- **Proposals are written first**, for urgent jobs.
+- **Slow replies no longer stop the app**: it tries another AI or model and tells you.
+
+Details: [CHANGELOG.md](CHANGELOG.md)
+
 ## Screenshots
 
 Captured from the app with sample data: the answers and some trend numbers are examples, not live results.
