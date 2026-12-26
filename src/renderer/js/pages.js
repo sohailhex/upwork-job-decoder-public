@@ -71,7 +71,7 @@
         h('li', null, 'Click a keyword to read its lesson. Click its small trend icon for the GitHub trend and the best projects to learn from.'),
         h('li', null, 'Mark skills as Learning / Learned in ', h('b', null, 'My learning list'), '.'))),
       sec('\u270D Proposals',
-        h('p', null, 'First fill in ', h('b', null, 'AI keys & settings \u2192 My profile'), '. Every analysis then writes three proposals. Check words the client asks for are added and shown in bold. Edit, replace anything in [brackets], and press ', h('b', null, 'Use this one'), ' to copy it.')),
+        h('p', null, 'First fill in ', h('b', null, 'AI keys & settings \u2192 My profile'), '. Every analysis writes three proposals first. Pick a tested key under \u201CAI to use\u201D, or leave it on Auto. Check words the client asks for are added and shown in bold. Edit, replace anything in [brackets], and press ', h('b', null, 'Use this one'), ' to copy it.')),
       sec('\uD83C\uDF93 Learn from any text',
         h('p', null, 'Select a word or sentence in the job post or the results. Answer ', h('b', null, 'Yes'), ' and a teacher window explains it with examples. You can keep asking questions there.')),
       sec('\uD83D\uDD11 Free and paid AI keys',

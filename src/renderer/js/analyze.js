@@ -11,16 +11,18 @@ Phase 2: a support chatbot for the site that answers questions from our PDF docu
 
 Budget: $600 fixed price. Deadline: 3 weeks. Please share similar work you have done.`;
 
-  const STAGES = [['keywords', 'Find keywords'], ['brief', 'Explain job & plan'], ['proposals', 'Write proposals'], ['lessons', 'Teach me each one'], ['ai', 'How AI helps']];
-  const A = { analysis: null, running: false, msg: '', tab: 'keywords', open: new Set(), trends: {}, sig: '', text: '', language: 'Simple English', learn: {}, mounted: false, raf: 0, hasKeys: true, ghwait: '' };
+  const STAGES = [['proposals', 'Write proposals'], ['keywords', 'Find keywords'], ['brief', 'Explain job & plan'], ['lessons', 'Teach me each one'], ['ai', 'How AI helps']];
+  const A = { analysis: null, running: false, msg: '', tab: 'proposals', open: new Set(), trends: {}, sig: '', text: '', language: 'Simple English', learn: {}, mounted: false, raf: 0, hasKeys: true, ghwait: '' };
 
   /* ---------------------------------------------------------------- events */
   window.api.on('analyze:update', ({ analysis, message }) => {
-    A.analysis = analysis; if (message) A.msg = message; A.running = true;
+    announce(analysis, message);
+    A.analysis = analysis; if (message && message !== A.msg) { A.msg = message; A.since = Date.now(); } A.running = true;
     if (A.editing != null) return; // do not redraw while the user is typing in a proposal
     scheduleRender(); requestTrends();
   });
   window.api.on('analyze:done', ({ analysis, cached }) => {
+    announce(analysis);
     A.analysis = analysis; A.running = false; A.msg = ''; requestTrends(); scheduleRender();
     const errs = Object.keys(analysis.errors || {});
     if (cached) toast('Loaded from your history (no AI used).', 'ok');
@@ -37,6 +39,20 @@ Budget: $600 fixed price. Deadline: 3 weeks. Please share similar work you have 
     if (UJD.onTrend) UJD.onTrend(t);
   });
   window.api.on('github:wait', ({ seconds }) => { A.ghwait = seconds > 1 ? `GitHub trend lookups are paced (10 searches a minute without a token). Waiting ${seconds}s\u2026` : ''; const el = document.getElementById('ghnote'); if (el) el.textContent = A.ghwait; });
+
+  /* Tell the user at once when something is ready, slow or broken, whichever tab is open. */
+  let told = new Set();
+  function announce(a, message) {
+    const once = (key, text, kind, ms) => { if (!told.has(key)) { told.add(key); toast(text, kind, ms); } };
+    if (message && /did not answer|Trying the next|answered instead|per-minute limit|is busy/.test(message)) once(a.id + message, message, 'warn', 6000);
+    if (!A.running) return; // an opened or cached job needs no messages
+    if (a.stages.proposals === 'done') once(a.id + ':ready', 'Your proposals are ready. The lessons are still being written.', 'ok', 5000);
+    for (const [k, label] of STAGES) {
+      if (a.stages[k] === 'error') once(a.id + ':' + k, `${label} failed: ${(a.errors[k] || {}).message || 'unknown problem'}`, 'err', 9000);
+    }
+  }
+  const working = () => `${A.msg || 'Working\u2026'}${A.since && Date.now() - A.since >= 3000 ? ` (${Math.round((Date.now() - A.since) / 1000)}s)` : ''}`;
+  setInterval(() => { if (A.running) document.querySelectorAll('.livemsg').forEach((el) => { el.textContent = working(); }); }, 1000);
 
   function scheduleRender() { if (A.raf) return; A.raf = requestAnimationFrame(() => { A.raf = 0; renderResults(); updateButtons(); }); }
 
@@ -61,6 +77,9 @@ Budget: $600 fixed price. Deadline: 3 weeks. Please share similar work you have 
       ta,
       h('div', { class: 'row', style: { marginTop: '6px' } }, h('span', { class: 'count grow', id: 'count' }), h('button', { class: 'mini', onclick: () => { A.text = EXAMPLE; ta.value = EXAMPLE; counter(); } }, 'Try an example'), h('button', { class: 'mini', onclick: () => { A.text = ''; ta.value = ''; counter(); } }, 'Clear')),
       h('label', { class: 'f' }, 'Explain in'), lang,
+      h('label', { class: 'f' }, 'AI to use'),
+      h('select', { id: 'aiKey', onchange: async (e) => { try { await call('settingsSet', { preferredKey: e.target.value }); } catch (err) { toast(err.message, 'err'); } } }, h('option', { value: '' }, 'Auto \u2014 the app picks the best')),
+      h('div', { class: 'muted small', id: 'aiKeyNote', style: { marginTop: '4px' } }),
       h('div', { class: 'row', style: { marginTop: '14px' } },
         h('button', { class: 'btn primary big grow', id: 'goBtn', onclick: () => start(false) }, '\uD83D\uDD0D Analyze'),
         h('button', { class: 'btn big danger', id: 'stopBtn', style: { display: 'none' }, onclick: () => call('analyzeCancel') }, '\u25A0 Stop')),
@@ -74,12 +93,27 @@ Budget: $600 fixed price. Deadline: 3 weeks. Please share similar work you have 
 
   function counter() { const c = document.getElementById('count'); if (c) { const n = A.text.trim().length; c.textContent = n ? `${n.toLocaleString()} characters` : 'Nothing pasted yet'; } }
   async function keyHint() {
-    try { const k = await call('keysList'); A.hasKeys = k.keys.length > 0; } catch (_) { /* ignore */ }
+    try { const k = await call('keysList'); A.hasKeys = k.keys.length > 0; await fillKeys(k.keys); } catch (_) { /* ignore */ }
     const el = document.getElementById('keyhint'); if (!el) return;
     el.textContent = '';
     if (!A.hasKeys) el.append(h('div', { class: 'notice warn' }, h('b', { class: 't' }, 'No AI key yet'), 'You will see the detected keywords and trends, but lessons need an AI key. ', h('a', { href: '#', class: 'ext', onclick: (e) => { e.preventDefault(); UJD.nav('settings'); } }, 'Add a free Gemini key (2 minutes)')));
     else el.textContent = 'Tip: the same job is never analysed twice \u2014 it is loaded from History for free.';
   }
+  /** Only keys that are saved, switched on and passed their test can be picked. */
+  async function fillKeys(keys) {
+    const sel = document.getElementById('aiKey'); if (!sel) return;
+    const { settings, providers } = await call('settingsGet');
+    const names = Object.fromEntries(providers.map((p) => [p.id, p.label]));
+    const tested = keys.filter((k) => k.enabled && k.lastTest && k.lastTest.ok);
+    while (sel.options.length > 1) sel.remove(1);
+    for (const k of tested) sel.append(h('option', { value: k.id }, `${k.label ? k.label + ' \u00B7 ' : ''}${names[k.provider] || k.provider} \u00B7 ${k.masked.slice(-4)}`));
+    sel.value = tested.some((k) => k.id === settings.preferredKey) ? settings.preferredKey : '';
+    // a key that is gone or no longer tested must not stay in charge unseen
+    if (settings.preferredKey && !sel.value) await call('settingsSet', { preferredKey: '' });
+    const hidden = keys.length - tested.length;
+    document.getElementById('aiKeyNote').textContent = hidden ? `${hidden} key${hidden > 1 ? 's are' : ' is'} not listed: press Test in AI keys first (and keep it switched on).` : '';
+  }
+
   function updateButtons() {
     const go = document.getElementById('goBtn'); const stop = document.getElementById('stopBtn'); if (!go) return;
     go.disabled = A.running; go.textContent = A.running ? 'Working\u2026' : '\uD83D\uDD0D Analyze';
@@ -89,7 +123,7 @@ Budget: $600 fixed price. Deadline: 3 weeks. Please share similar work you have 
   async function start(force) {
     const text = (document.getElementById('jobText') || {}).value || A.text;
     if (text.trim().length < 30) { toast('Paste the full job description first.', 'warn'); return; }
-    A.text = text; A.running = true; A.analysis = null; A.editing = null; A.sig = ''; A.msg = 'Starting\u2026'; A.open = new Set(); A.tab = 'keywords';
+    A.text = text; A.running = true; A.analysis = null; A.editing = null; A.sig = ''; A.msg = 'Starting\u2026'; A.open = new Set(); A.tab = 'proposals'; A.since = Date.now(); told = new Set();
     updateButtons(); renderResults();
     try {
       const r = await call('analyzeStart', { text, language: A.language, force: !!force });
@@ -98,7 +132,7 @@ Budget: $600 fixed price. Deadline: 3 weeks. Please share similar work you have 
   }
 
   function openAnalysis(a) {
-    A.editing = null; A.analysis = a; A.text = a.jobText; A.language = a.language; A.running = false; A.sig = ''; A.open = new Set(); A.tab = 'keywords';
+    A.editing = null; A.analysis = a; A.text = a.jobText; A.language = a.language; A.running = false; A.sig = ''; A.open = new Set(); A.tab = 'proposals';
     UJD.nav('analyze'); requestTrends();
   }
 
@@ -109,7 +143,7 @@ Budget: $600 fixed price. Deadline: 3 weeks. Please share similar work you have 
     const scroll = document.getElementById('view').scrollTop;
     box.textContent = '';
     if (!a) {
-      if (A.running) { box.append(h('div', { class: 'card' }, h('span', { class: 'spinner' }), ' ', A.msg || 'Starting\u2026')); return; }
+      if (A.running) { box.append(h('div', { class: 'card' }, h('span', { class: 'spinner' }), ' ', h('span', { class: 'livemsg' }, working()))); return; }
       box.append(h('div', { class: 'card' }, h('h2', null, 'How it works'), h('div', { class: 'steps' },
         step(1, 'Paste', 'Copy a job from Upwork and paste it on the left.'),
         step(2, 'Analyze', 'The app finds every tool, language and term in the post.'),
@@ -127,11 +161,11 @@ Budget: $600 fixed price. Deadline: 3 weeks. Please share similar work you have 
     // progress
     const st = a.stages || {};
     box.append(h('div', { class: 'progress' }, STAGES.map(([k, l], i) => h('div', { class: 'pstep ' + (st[k] || 'pending') }, h('span', { class: 'si' }, st[k] === 'done' ? '\u2713' : st[k] === 'error' ? '!' : i + 1), l))));
-    if (A.running) box.append(h('div', { class: 'statusline' }, h('span', { class: 'spinner' }), ' ', A.msg || 'Working\u2026'));
+    if (A.running) box.append(h('div', { class: 'statusline' }, h('span', { class: 'spinner' }), ' ', h('span', { class: 'livemsg' }, working())));
     box.append(h('div', { class: 'muted small', id: 'ghnote', style: { marginBottom: '6px' } }, A.ghwait));
 
     // tabs
-    const tabs = [['keywords', `Keywords (${a.keywords.length})`], ['proposals', 'Proposals'], ['job', 'The job'], ['plan', 'How to complete'], ['ai', 'How AI helps']];
+    const tabs = [['proposals', 'Proposals'], ['keywords', `Keywords (${a.keywords.length})`], ['job', 'The job'], ['plan', 'How to complete'], ['ai', 'How AI helps']];
     box.append(h('div', { class: 'tabs' }, tabs.map(([k, l]) => h('button', { class: 'tab' + (A.tab === k ? ' active' : ''), onclick: () => { A.tab = k; A.editing = null; renderResults(); } }, l))));
     if (A.tab === 'keywords') box.append(keywordsTab(a));
     else if (A.tab === 'proposals') box.append(proposalsTab(a));
@@ -163,7 +197,7 @@ Budget: $600 fixed price. Deadline: 3 weeks. Please share similar work you have 
   }
 
   async function retry() {
-    A.running = true; A.msg = 'Retrying\u2026'; updateButtons(); scheduleRender();
+    A.running = true; A.msg = 'Retrying\u2026'; A.since = Date.now(); told = new Set(); updateButtons(); scheduleRender();
     try { await call('analyzeRetry', { id: A.analysis.id }); } catch (e) { A.running = false; toast(e.message, 'err', 6000); scheduleRender(); updateButtons(); }
   }
 

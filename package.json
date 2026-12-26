@@ -1,7 +1,7 @@
 {
   "name": "upwork-job-decoder",
   "productName": "Upwork Job Decoder",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Paste an Upwork job post, learn every tool and term in it, see GitHub trends, and get a plan to deliver it.",
   "main": "src/main/main.js",
   "author": "Upwork Job Decoder",

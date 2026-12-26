@@ -65,7 +65,7 @@ class AIClient {
     this.sleep = o.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
     this.now = o.now || (() => Date.now());
     this.baseOverrides = o.baseOverrides || {};
-    this.timeoutMs = o.timeoutMs || 120000;
+    this.timeoutMs = o.timeoutMs || 0; // 0 = decide by the size of the answer
   }
 
   /* ---------------------------------------------------------------- plumbing */
@@ -79,16 +79,19 @@ class AIClient {
   orderedKeys(only) {
     const mode = (this.getSettings().aiMode) || 'free-first';
     let keys = (this.getKeys() || []).filter((k) => k.enabled !== false && cleanKey(k.key));
+    // the key picked next to the Analyze button goes first, whatever the mode says
+    const chosen = !only && keys.find((k) => k.id === this.getSettings().preferredKey);
     if (only) keys = keys.filter((k) => k.id === only);
     if (mode === 'free-only') keys = keys.filter((k) => k.tier !== 'paid');
     if (mode === 'paid-only') keys = keys.filter((k) => k.tier === 'paid');
     const rank = (k) => (mode === 'paid-first' ? (k.tier === 'paid' ? 0 : 1) : (k.tier === 'paid' ? 1 : 0));
-    return keys.map((k, i) => ({ k, i })).sort((a, b) => rank(a.k) - rank(b.k) || a.i - b.i).map((x) => x.k);
+    const sorted = keys.map((k, i) => ({ k, i })).sort((a, b) => rank(a.k) - rank(b.k) || a.i - b.i).map((x) => x.k);
+    return chosen ? [chosen, ...sorted.filter((k) => k.id !== chosen.id)] : sorted;
   }
 
-  async http(url, init, signal) {
+  async http(url, init, signal, timeoutMs) {
     const ctl = new AbortController();
-    const t = setTimeout(() => ctl.abort(), this.timeoutMs);
+    const t = setTimeout(() => ctl.abort(), this.timeoutMs || timeoutMs || 60000);
     const onAbort = () => ctl.abort();
     if (signal) {
       if (signal.aborted) ctl.abort();
@@ -245,7 +248,8 @@ class AIClient {
       if (signal && signal.aborted) throw new AIError('cancelled', 'Cancelled.');
       const { url, init } = this.build(key, model, o, flags);
       status(`Asking ${label}…`);
-      const r = await this.http(url, init, signal);
+      const limit = o.quick ? 30000 : Math.min(100000, Math.max(45000, flags.maxTokens * 10));
+      const r = await this.http(url, init, signal, limit);
 
       if (r.ok) {
         const p = this.parse(key, r.text);
@@ -311,6 +315,11 @@ class AIClient {
           throw { kind: 'overloaded', message: `${model} is busy right now (${r.status}).` };
         }
         case 'network': {
+          if (r.netError && r.netError.timeout) {
+            // slow is not the same as offline: leave this model and move on at once
+            this.state.mark('busy', sk, this.now() + 5 * MIN);
+            throw { kind: 'timeout', message: `${label} did not answer in ${Math.round((this.timeoutMs || limit) / 1000)}s.` };
+          }
           if (netRetries < (o.quick ? 0 : 1)) { netRetries++; status('Connection problem — retrying…'); await this.sleep(1500); continue; }
           throw { kind: 'network', message: c.message, keyLevel: true, networkDown: true };
         }
@@ -356,6 +365,10 @@ class AIClient {
     const mode = this.getSettings().aiMode || 'free-first';
     const tierRank = (k) => (mode === 'paid-first' ? (k.tier === 'paid' ? 0 : 1) : (k.tier === 'paid' ? 1 : 0));
     const dead = new Set();
+    const slow = new Map();
+    const chosen = o._forceKeys || o.onlyKey ? '' : this.getSettings().preferredKey;
+    const picked = keys.find((k) => k.id === chosen);
+    const chosenRank = (k) => (picked && k.id === picked.id ? 0 : 1);
     const tried = new Map();
 
     // Build the queue of (key, model) pairs. Smart routing: order by how well the model suits this task,
@@ -372,7 +385,7 @@ class AIClient {
       }
       if (smart) {
         const s = (x) => (x.pinned ? -1 : routing.score(o.task, x.key.provider, x.model, o.language));
-        queue.sort((a, b) => tierRank(a.key) - tierRank(b.key) || s(a) - s(b) || a.k - b.k || a.m - b.m);
+        queue.sort((a, b) => chosenRank(a.key) - chosenRank(b.key) || tierRank(a.key) - tierRank(b.key) || s(a) - s(b) || a.k - b.k || a.m - b.m);
       }
       return queue;
     };
@@ -390,7 +403,9 @@ class AIClient {
         if (o.quick && tried.get(key.id) >= 3) continue;
         tried.set(key.id, tried.get(key.id) + 1);
         try {
-          return await this.attempt(key, model, opts, status, o.signal);
+          const res = await this.attempt(key, model, opts, status, o.signal);
+          if (picked && res.keyId !== picked.id) status(`Your chosen AI could not answer, so ${res.keyLabel} answered instead.`);
+          return res;
         } catch (e) {
           if (e instanceof AIError && e.code === 'cancelled') throw e;
           if (!e || !e.kind) throw e;
@@ -403,7 +418,13 @@ class AIClient {
             if (networkDown) break;
             continue;
           }
-          status(`${e.message} Trying the next model…`);
+          if (e.kind === 'timeout') {
+            // one slow answer is enough when another key is waiting; a lone key gets a second model
+            const n = (slow.get(key.id) || 0) + 1;
+            slow.set(key.id, n);
+            if (keys.length > 1 || n >= 2) dead.add(key.id);
+          }
+          status(`${e.message} Trying the next ${dead.has(key.id) ? 'AI' : 'model'}…`);
           problems.push(`${tagOf(key)}: ${e.message}`);
         }
       }
@@ -414,6 +435,7 @@ class AIClient {
     let msg;
     if (networkDown) msg = 'Cannot reach the AI service. Check your internet connection, VPN or firewall, then try again.';
     else if (sawQuota && problems.every((p) => /daily|used up|busy|per-minute/.test(p))) msg = `Your free AI limit is used up for today (it resets ${formatLocalTime(sawQuota)}). Add a second free key (Groq or another Gemini key from a different Google project) in Settings → AI keys, or use a paid key.`;
+    else if (slow.size) msg = 'The AI is too slow right now and did not answer. Click Retry, pick another AI next to the Analyze button, or add a Groq key (it is very fast).';
     else msg = 'No AI key could answer.';
     throw new AIError(sawQuota ? 'quota' : networkDown ? 'network' : 'all_failed', msg, { problems, resetAt: sawQuota || null });
   }

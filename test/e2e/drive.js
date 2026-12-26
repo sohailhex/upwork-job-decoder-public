@@ -53,6 +53,8 @@ module.exports = async ({ win, api }) => {
   await click('button', 'Try an example'); await sleep(200);
   check('example job pasted', (await ev(`document.getElementById('jobText').value.length`)) > 200);
   await click('#goBtn', '');
+  await waitFor(`!!document.querySelector('#results .tab')`, 'tabs', 20000);
+  await click('.tab', 'Keywords');
   await waitFor(`!!document.querySelector('.kw')`, 'keywords appear', 15000);
   await shot('04-analyze-running');
   await waitFor(`document.querySelectorAll('.pstep.done').length===5`, 'all 5 stages done', 30000);
@@ -163,6 +165,7 @@ module.exports = async ({ win, api }) => {
   await sleep(500); await shot('18-quota-used-up');
   const qt = await text('#results .notice.err');
   check('daily limit explained in plain words', /used up|limit/i.test(qt), qt.replace(/\n/g, ' | ').slice(0, 200));
+  await click('.tab', 'Keywords'); await sleep(200);
   check('offline keyword cards still shown', (await ev(`document.querySelectorAll('.kw').length`)) >= 4);
   check('retry / open-keys buttons offered', /Open AI keys|Retry/.test(qt));
 
@@ -170,6 +173,8 @@ module.exports = async ({ win, api }) => {
   const ex = (await api.keysList()).keys; for (const k of ex) await api.keysDelete(k.id);
   await setVal('#jobText', 'Looking for a Python developer to build a web scraper with Selenium and BeautifulSoup that saves data to Google Sheets. Hourly rate $25.');
   await click('#goBtn', '');
+  await waitFor(`!!document.querySelector('#results .tab')`, 'tabs', 20000);
+  await click('.tab', 'Keywords');
   await waitFor(`!!document.querySelector('.kw')`, 'offline keywords', 20000);
   await sleep(1500); await shot('19-no-key-offline');
   const off = await ev(`[...document.querySelectorAll('.kw-name')].map(e=>e.childNodes[0].textContent.trim())`);

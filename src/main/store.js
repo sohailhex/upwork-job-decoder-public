@@ -11,7 +11,7 @@ function writeJson(file, data) {
   fs.renameSync(tmp, file);
 }
 
-const DEFAULT_SETTINGS = { theme: 'dark', language: 'Simple English', aiMode: 'free-first', skillscopeDir: '', smartRouting: true, profile: { name: '', title: '', experience: '', portfolio: '' } };
+const DEFAULT_SETTINGS = { theme: 'dark', language: 'Simple English', aiMode: 'free-first', skillscopeDir: '', smartRouting: true, preferredKey: '', profile: { name: '', title: '', experience: '', portfolio: '' } };
 
 /**
  * Everything the app saves lives in one folder (Windows: %APPDATA%\Upwork Job Decoder).
@@ -85,6 +85,8 @@ class Store {
       key: clean || base.key || '',
     };
     if (!next.key) throw new Error('Paste the key first.');
+    // a test result only counts for exactly what was tested
+    if (idx >= 0 && ['key', 'provider', 'model', 'baseUrl'].some((f) => (next[f] || '') !== (base[f] || ''))) delete next.lastTest;
     const changed = !!clean && clean !== base.key;
     if (idx >= 0) s.keys[idx] = next; else s.keys.push(next);
     this.saveSecrets(s);

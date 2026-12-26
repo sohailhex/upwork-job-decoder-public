@@ -67,7 +67,7 @@ class Analyzer {
       id: `${Date.now().toString(36)}-${hash(text + language)}`,
       createdAt: new Date().toISOString(), language, jobText: text,
       title: '', jobType: '', keywords: [], overview: null, plan: null, aiApproach: null,
-      stages: { keywords: 'pending', brief: 'pending', proposals: 'pending', lessons: 'pending', ai: 'pending' }, errors: {}, models: [], version: 1,
+      stages: { proposals: 'pending', keywords: 'pending', brief: 'pending', lessons: 'pending', ai: 'pending' }, errors: {}, models: [], version: 1,
     };
     this.current = a;
     const push = (message) => { this.emit('update', { analysis: a, message }); };
@@ -104,7 +104,10 @@ class Analyzer {
     const status = (m) => push(m);
 
     try {
-    // ---- Stage 1: keywords
+    // ---- Stage 1: proposals first, because the job is often urgent
+    await run('proposals', async () => { note(await this.writeProposals(a, status, signal)); });
+
+    // ---- Stage 2: keywords
     await run('keywords', async () => {
       const r = await this.askJSON({ system, prompt: P.keywordsPrompt(text, hits), maxTokens: 4096, task: 'extract', language }, status, signal);
       note(r.meta);
@@ -128,10 +131,7 @@ class Analyzer {
       if (!a.overview.plain_summary && !a.plan.phases.length) throw new Error('The AI returned an empty job explanation. Click Retry.');
     });
 
-    // ---- Stage 3: proposals
-    await run('proposals', async () => { note(await this.writeProposals(a, status, signal)); });
-
-    // ---- Stage 2: lessons (batches)
+    // ---- Stage 4: lessons (batches)
     await run('lessons', async () => {
       const todo = a.keywords.filter((k) => !k.lesson || k.lesson.offline);
       let failed = 0;
@@ -159,7 +159,7 @@ class Analyzer {
       if (failed) { const e = new Error(`${failed} of ${todo.length} lessons are missing. Click Retry to fetch them.`); e.code = 'partial'; throw e; }
     });
 
-    // ---- Stage 4: how AI helps
+    // ---- Stage 5: how AI helps
     await run('ai', async () => {
       const r = await this.askJSON({ system, prompt: P.aiApproachPrompt(text, a.keywords, { plan: a.plan }), maxTokens: 7000, task: 'reason', language }, status, signal);
       note(r.meta);

@@ -94,8 +94,16 @@ const ORIGIN = 'https://appassets.androidplatform.net';
     await shot('02-keys'); await fits('settings');
     check('phone wording (no Windows encryption text)', await ev(`!/encrypted by Windows|SkillScope link|Open data folder/.test(document.body.innerText)`));
 
-    await tap('.nav-item', 'Analyze'); await tap('button', 'Try an example'); await tap('#goBtn');
+    await tap('.nav-item', 'Analyze'); await sleep(400);
+    const opts = await ev(`[...document.querySelectorAll('#aiKey option')].map(o=>o.textContent)`);
+    check('picker lists Auto and the tested key only', opts.length === 2 && /Auto/.test(opts[0]) && /Gemini/.test(opts[1]), opts.join(' | '));
+    await page.select('#aiKey', await ev(`document.querySelectorAll('#aiKey option')[1].value`)); await sleep(300);
+    check('chosen AI is remembered', await ev(`(async()=>!!(await window.api.settingsGet()).value.settings.preferredKey)()`));
+    await shot('02b-picker');
+    await tap('button', 'Try an example'); await tap('#goBtn');
     await wait(`document.querySelectorAll('.pstep.done').length===5`, 60000);
+    check('Proposals is the open tab', await ev(`/Proposals/.test(document.querySelector('.tab.active').textContent)`));
+    await tap('.tab', 'Keywords');
     await wait(`[...document.querySelectorAll('.kw button.trend')].filter(b=>!b.classList.contains('loading')).length>=3`);
     await sleep(600);
     check('all five analysis stages finish', true);
