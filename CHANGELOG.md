@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1
+
+- Fixed: the Windows app from GitHub showed the default Electron icon instead of the app icon.
+
 ## 1.2.0 (26 December 2026)
 
 For Windows desktop and Android.
