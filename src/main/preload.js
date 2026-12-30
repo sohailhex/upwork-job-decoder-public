@@ -8,8 +8,9 @@ const METHODS = [
   'learnList', 'learnSet', 'trendQuick', 'trendDetail', 'trendDetailCancel', 'repoOpen', 'repoFile', 'repoExplain',
   'skillscopeInfo', 'skillscopeOpen', 'openExternal', 'openDataFolder', 'pickSkillscopeFolder', 'copyText',
   'proposalsWrite', 'proposalSave', 'openTutor', 'tutorInit', 'tutorAsk',
+  'historyCleanup', 'learnClear', 'syncInfo', 'syncSet',
 ];
-const EVENTS = ['analyze:update', 'analyze:done', 'analyze:error', 'analyze:cancelled', 'trend:update', 'detail:update', 'github:wait', 'tutor:new'];
+const EVENTS = ['analyze:update', 'analyze:done', 'analyze:error', 'analyze:cancelled', 'trend:update', 'detail:update', 'github:wait', 'tutor:new', 'sync:changed'];
 
 const api = {};
 for (const m of METHODS) api[m] = (arg) => ipcRenderer.invoke('api', m, arg);

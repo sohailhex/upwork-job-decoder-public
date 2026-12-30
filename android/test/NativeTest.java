@@ -26,6 +26,13 @@ public class NativeTest {
         check("cannot leave the app folder", !f.write("../escape", "no") && f.read("../../etc/passwd") == null);
         check("delete", f.remove("data/x") && !f.exists("data/x"));
 
+        String[] yes = {"http://192.168.1.5:47800/sync", "http://10.0.0.2:47800/sync", "http://172.20.1.1/sync"};
+        String[] no = {"http://8.8.8.8/sync", "http://example.com/sync", "http://192.168.1.5/other", "http://172.40.1.1/sync", "http://127.0.0.1/sync", "http://192.168.1.5.evil.com/sync", "http://a@192.168.1.5/sync", "https://192.168.1.5/sync", "http://192.168.1.5/sync?x=1"};
+        boolean allowed = true, refused = true;
+        for (String u : yes) allowed &= NativeHttp.isHomeSync(new java.net.URL(u));
+        for (String u : no) refused &= !NativeHttp.isHomeSync(new java.net.URL(u));
+        check("plain http is allowed only for home-network sync", allowed && refused);
+
         HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         s.createContext("/", new HttpHandler() {
             public void handle(HttpExchange x) throws IOException {

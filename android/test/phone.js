@@ -6,6 +6,11 @@ const puppeteer = require('puppeteer-core');
 const fakeai = require('../../test/fakeai'); const fakegh = require('../../test/fakegh'); const { brain } = require('../../test/brain');
 const { PROVIDERS } = require('../../src/core/providers');
 
+const os = require('os');
+const { Store } = require('../../src/main/store');
+const { SyncServer } = require('../../src/main/syncserver');
+const S = require('../../src/core/sync');
+
 const ROOT = path.resolve(__dirname, '../..');
 const WWW = path.join(ROOT, 'dist/android/assets/www');
 const SHOTS = path.join(ROOT, 'shots', 'android');
@@ -18,6 +23,17 @@ const ORIGIN = 'https://appassets.androidplatform.net';
   srv.handler = (model, body, rec) => (/DAILYKEY/.test(rec.headers['x-goog-api-key'] || '') ? fakeai.errDaily(model) : inner(model, body));
   const routes = Object.entries(srv.bases).map(([id, fake]) => [PROVIDERS[id].base.replace(/\/+$/, ''), fake]).concat([['https://api.github.com', gh.base]]);
 
+  // the computer's side of sync, for real
+  const desk = new Store({ dir: fs.mkdtempSync(path.join(os.tmpdir(), 'ujd-desk-')) });
+  const code = S.newCode(); desk.setSyncCode(code);
+  const syncServer = new SyncServer({ store: desk }); await syncServer.start(0, '127.0.0.1');
+  routes.push(['http://192.168.1.50:47800', 'http://127.0.0.1:' + syncServer.port]);
+  const old = new Date(Date.now() - 70 * 86400000).toISOString();
+  const recent = new Date(Date.now() - 2 * 86400000).toISOString();
+  const deskJob = (id, title, at) => ({ id, title, createdAt: at, updatedAt: at, language: 'English', jobText: title, keywords: [], stages: { keywords: 'done' }, errors: {} });
+  desk.importAnalysis(deskJob('desk-recent', 'Shopify job from the computer', recent));
+  desk.importAnalysis(deskJob('desk-old', 'Ancient job from the computer', old));
+
   const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   const page = await browser.newPage();
   await page.setViewport({ width: 390, height: 800, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
@@ -29,7 +45,7 @@ const ORIGIN = 'https://appassets.androidplatform.net';
     const url = new URL(req.url());
     if (url.origin !== ORIGIN) { problems.push('page tried to load ' + req.url()); return req.abort(); }
     const file = path.join(WWW, url.pathname);
-    if (!fs.existsSync(file)) return req.respond({ status: 404, body: '' });
+    if (!fs.existsSync(file)) { if (url.pathname !== '/favicon.ico') console.log('MISSING', url.pathname); return req.respond({ status: url.pathname === '/favicon.ico' ? 204 : 404, body: '' }); }
     const type = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css' }[path.extname(file)];
     return req.respond({ status: 200, contentType: type + '; charset=utf-8', body: fs.readFileSync(file) });
   });
@@ -151,11 +167,25 @@ const ORIGIN = 'https://appassets.androidplatform.net';
     await page.reload(); await wait(`/AI ready/.test(document.getElementById('aiStatus')?.innerText||'')`);
     await tap('.nav-item', 'History');
     check('key and history are kept after restart', await ev(`/WordPress/.test(document.getElementById('view').innerText)`));
+
+    await tap('.nav-item', 'AI keys'); await wait(`!!document.getElementById('syncCard')`);
+    await type('#syncAddr', '192.168.1.50'); await type('#syncPair', code.toLowerCase());
+    await tap('#syncGo'); await wait(`/Last sync/.test(document.getElementById('syncStatus')?.innerText||'')`);
+    await ev(`document.getElementById('syncCard').scrollIntoView()`); await sleep(400); await shot('10-sync'); await fits('sync card');
+    check('phone job reached the computer', desk.historyIndex().some((x) => /WordPress/i.test(x.title)), desk.historyIndex().map((x) => x.title).join(' | '));
+    check('profile card and delete card: no delete-all on the phone', await ev(`!/Delete old data/.test(document.body.innerText)`));
+    await tap('.nav-item', 'History'); await sleep(500); await shot('11-history-synced');
+    const list = await ev(`document.getElementById('view').innerText`);
+    check('recent computer job is on the phone, the old one is not', /Shopify job from the computer/.test(list) && !/Ancient job/.test(list));
+    desk.deleteAnalysis('desk-recent');
+    await ev('window.__native.resume()');
+    await wait(`!/Shopify job/.test(document.getElementById('view').innerText)`, 20000);
+    check('a job deleted on the computer disappears from the open phone', true);
   } catch (e) { check('run completed', false, e.message); await shot('zz-failure'); }
 
   console.log('\nHosts contacted:', [...hosts].join(', '));
   console.log('Page errors/warnings:', problems.length ? '\n' + problems.join('\n') : 'none');
   console.log(`${results.filter(Boolean).length}/${results.length} checks passed`);
-  await browser.close(); srv.close(); gh.close();
+  await browser.close(); srv.close(); gh.close(); syncServer.stop();
   process.exit(results.every(Boolean) && !problems.length ? 0 : 1);
 })();

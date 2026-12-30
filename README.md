@@ -2,11 +2,11 @@
 
 Paste an Upwork job post and get simple lessons for every tool in it, three proposals, a delivery plan and GitHub trends.
 
-## What's new in 1.2.0
+## What's new in 1.3.0
 
-- **Choose your AI** next to **Analyze**, or leave it on Auto.
-- **Proposals are written first**, for urgent jobs.
-- **Slow replies no longer stop the app**: it tries another AI or model and tells you.
+- **Computer and phone stay in sync** over your own Wi-Fi. The computer holds the main copy.
+- **The phone keeps the last 30 days**; older jobs are removed once the computer has them.
+- **The computer keeps everything** until you delete it in **Delete old data**.
 
 Details: [CHANGELOG.md](CHANGELOG.md)
 

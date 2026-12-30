@@ -8,6 +8,8 @@ const { AIClient, AIState } = require('./ai');
 const { GitHub } = require('./github');
 const { SkillScopeLink } = require('./skillscope');
 const { Api } = require('./api');
+const { SyncServer, addresses } = require('./syncserver');
+const S = require('../core/sync');
 
 const TEST_USERDATA = process.env.UJD_USERDATA;
 if (TEST_USERDATA) app.setPath('userData', TEST_USERDATA);
@@ -17,6 +19,7 @@ let win = null;
 let api = null;
 let store = null;
 let tutorWin = null;
+let sync = null;
 
 function emit(channel, payload) {
   if (win && !win.isDestroyed()) win.webContents.send('evt:' + channel, payload);
@@ -49,6 +52,15 @@ function build() {
     launch: (exe) => { try { spawn(exe, [], { detached: true, stdio: 'ignore' }).unref(); } catch (_) { /* ignore */ } },
   });
   api.version = app.getVersion();
+  try { store.restoreUnlisted(); } catch (_) { /* never stop the app from starting */ }
+  sync = new SyncServer({ store, runningId: () => api.runningId(), onChange: () => emit('sync:changed', {}) });
+  if (store.syncState().enabled) startSync();
+}
+
+const startSync = () => sync.start(store.syncState().port || S.DEFAULT_PORT);
+function syncInfo() {
+  const s = store.syncState();
+  return { role: 'desktop', enabled: !!s.enabled, code: s.enabled ? store.syncCode() : '', addresses: s.enabled && sync.server ? addresses(sync.port) : [], error: sync.error, lastSync: s.lastSync || 0 };
 }
 
 function secureWindow(w) {
@@ -89,6 +101,13 @@ const EXTRA = {
     if (r.canceled || !r.filePaths[0]) return { ok: false };
     api.settingsSet({ skillscopeDir: r.filePaths[0] });
     return { ok: true, info: api.skillscopeInfo() };
+  },
+  syncInfo,
+  async syncSet({ enabled, newCode }) {
+    if (newCode || (enabled && !store.syncCode())) store.setSyncCode(S.newCode());
+    if (enabled === true) { store.saveSync({ enabled: true }); await startSync(); }
+    if (enabled === false) { store.saveSync({ enabled: false }); sync.stop(); }
+    return syncInfo();
   },
   copyText(t) { clipboard.writeText(String(t || '')); return { ok: true }; },
 };

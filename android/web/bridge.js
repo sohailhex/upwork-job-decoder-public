@@ -7,6 +7,7 @@ const { GitHub } = require('../../src/main/github');
 const { SkillScopeLink } = require('../../src/main/skillscope');
 const { Api } = require('../../src/main/api');
 const { version } = require('../../package.json');
+const { SyncClient } = require('../../src/main/syncclient');
 
 const N = window.Native;
 
@@ -54,6 +55,7 @@ const safeStorage = {
 const copy = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 const listeners = {};
 function emit(channel, payload) {
+  if (channel === 'analyze:done') autoSync(3000);
   const data = copy(payload);
   setTimeout(() => { for (const cb of listeners[channel] || []) { try { cb(data); } catch (e) { console.error(e); } } }, 0);
 }
@@ -80,6 +82,21 @@ const github = new GitHub({
 const link = new SkillScopeLink({ env: {}, manualDataDir: () => '' });
 const core = new Api({ store, ai, github, link, emit, openExternalImpl: (u) => N.openUrl(u) });
 core.version = version + ' (Android)';
+
+/* ---------- sync with the computer ---------- */
+const sync = new SyncClient({ store, fetchImpl: nativeFetch, runningId: () => core.runningId(), onChange: () => emit('sync:changed', {}) });
+function syncInfo() {
+  const s = store.syncState();
+  return { role: 'phone', paired: sync.paired(), address: s.address || '', lastSync: s.lastSync || 0, lastError: s.lastError || '' };
+}
+let soon = null;
+function autoSync(ms = 1500) {
+  clearTimeout(soon);
+  soon = setTimeout(() => { if (sync.paired()) sync.run().catch(() => {}); else sync.prune(); }, ms);
+}
+autoSync();
+setInterval(() => autoSync(0), 3 * 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) autoSync(); });
 
 /* ---------- teacher screen ---------- */
 let teacher = null;
@@ -114,6 +131,13 @@ const EXTRA = {
   pickSkillscopeFolder: () => ({ ok: false }),
   skillscopeOpen: () => ({ ok: false, message: 'SkillScope is a Windows app. This phone uses the built-in trend history and live GitHub.' }),
   copyText(t) { N.copy(String(t || '')); return { ok: true }; },
+  syncInfo,
+  async syncSet({ address, code, unpair }) {
+    if (unpair) { sync.unpair(); return syncInfo(); }
+    await sync.pair({ address, code });
+    const result = await sync.run();
+    return { ...syncInfo(), result };
+  },
 };
 
 const METHODS = [
@@ -122,6 +146,7 @@ const METHODS = [
   'learnList', 'learnSet', 'trendQuick', 'trendDetail', 'trendDetailCancel', 'repoOpen', 'repoFile', 'repoExplain',
   'skillscopeInfo', 'skillscopeOpen', 'openExternal', 'openDataFolder', 'pickSkillscopeFolder', 'copyText',
   'proposalsWrite', 'proposalSave', 'openTutor', 'tutorInit', 'tutorAsk',
+  'historyCleanup', 'learnClear', 'syncInfo', 'syncSet',
 ];
 const api = {};
 for (const m of METHODS) {
@@ -130,6 +155,8 @@ for (const m of METHODS) {
       const a = copy(arg);
       const value = await (EXTRA[m] ? EXTRA[m](a) : core[m](a));
       if (m === 'settingsSet' && a && a.theme) N.theme(a.theme);
+      // pass changes on to the computer shortly after they are made
+      if (['proposalSave', 'proposalsWrite', 'learnSet', 'settingsSet', 'historyDelete'].includes(m)) autoSync(8000);
       return { ok: true, value: copy(value) };
     } catch (e) {
       return { ok: false, error: e && e.message ? e.message : String(e), code: e && e.code };
@@ -148,6 +175,7 @@ window.__native = {
   http(id, status, headers, body) { const cb = waiting.get(id); if (cb) { waiting.delete(id); cb(status, headers, body); } },
   saved(id, ok) { const cb = saving.get(id); if (cb) { saving.delete(id); cb(ok); } },
   pause() { store.flush(); },
+  resume() { autoSync(); },
   closeTutor,
   /** The phone's Back button. Returns false when there is nothing left to close. */
   back() {

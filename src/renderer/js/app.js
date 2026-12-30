@@ -46,6 +46,8 @@
     });
     UJD.nav = go; UJD.refreshBadges = refreshBadges; UJD.refreshStatus = refreshStatus;
     go('analyze'); refreshStatus(); refreshBadges();
+    // the other device changed something: show it, without wiping anything being typed
+    window.api.on('sync:changed', () => { refreshBadges(); if (current === 'history' || current === 'learn') go(current); });
   }
   window.addEventListener('DOMContentLoaded', init);
 })();

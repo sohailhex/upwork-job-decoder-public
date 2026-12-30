@@ -26,5 +26,6 @@ If the folder is missing, `build.js` creates a new key.
 
 - Keys are encrypted by the Android Keystore.
 - No link to the SkillScope Windows app; the bundled trend history and live GitHub are used.
-- Custom AI endpoints must use https.
+- Custom AI endpoints must use https. The only plain-http request allowed is sync with the computer on the home network (`NativeHttp.isHomeSync`); its content is encrypted.
+- Keeps 30 days of history once paired with the computer.
 - Android 8.0 or newer.

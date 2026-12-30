@@ -24,14 +24,15 @@ function swap(text, from, to, file) {
 const CHANGES = {
   'js/app.js': [["'My learning list'", "'Learning'"], ["'AI keys & settings'", "'AI keys'"]],
   'js/settings.js': [
-    ['profileCard(), freeCard(), keysCard(), githubCard(), skillscopeCard(), generalCard()', 'profileCard(), freeCard(), keysCard(), githubCard(), generalCard()'],
+    ['profileCard(), syncCard(), freeCard(), keysCard(), githubCard(), skillscopeCard(), dataCard(), generalCard()', 'profileCard(), syncCard(), freeCard(), keysCard(), githubCard(), dataCard(), generalCard()'],
     ["Keys are encrypted by Windows (' + (data.encryption === 'safe' ? 'DPAPI' : 'basic') + ') and are never shown again.", "Keys are encrypted by the Android Keystore and are never shown again."],
     ["h('button', { class: 'btn', onclick: () => call('openDataFolder') }, 'Open data folder'), ", ''],
   ],
   'js/pages.js': [
+    ['Delete this analysis from your history?', 'Remove this job from this phone? A copy already synced to your computer stays there.'],
     ['If SkillScope is installed, its saved numbers are used instantly. Otherwise the app asks GitHub live', 'Skills in the built-in SkillScope history show instantly. For the others the app asks GitHub live'],
     ['Keys are encrypted by Windows and never shown again.', 'Keys are encrypted by the Android Keystore and never shown again.'],
-    ['Everything else stays on this computer.', 'Everything else stays on this phone.'],
+    ['Everything else stays on this computer, and on your own phone if you turn on sync.', 'Everything else stays on this phone, and on your own computer if you turn on sync.'],
     ["h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => call('openDataFolder') }, 'Open data folder'))", 'null'],
     ['Select a word or sentence', 'Press and hold on a word or sentence'],
     ['a teacher window explains it', 'a teacher screen explains it'],

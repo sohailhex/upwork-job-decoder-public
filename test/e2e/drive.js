@@ -180,6 +180,27 @@ module.exports = async ({ win, api }) => {
   const off = await ev(`[...document.querySelectorAll('.kw-name')].map(e=>e.childNodes[0].textContent.trim())`);
   check('no key: tools still detected offline', off.some((n) => /python/i.test(n)) && off.some((n) => /selenium/i.test(n)), off.join(', '));
 
+  // ---- phone sync from the computer's side, with a phone simulated on this machine
+  await click('.nav-item', 'AI keys'); await waitFor(`!!document.getElementById('syncOn')`, 'sync card');
+  await ev(`document.getElementById('syncOn').click()`);
+  await waitFor(`!!document.getElementById('syncCode')`, 'pairing code');
+  await ev(`document.getElementById('syncCard').scrollIntoView()`); await sleep(400); await shot('20-sync');
+  const code = await text('#syncCode');
+  check('pairing code shown', /^\w{4}(-\w{4}){3}$/.test(code), code);
+  const root = path.resolve(__dirname, '../..');
+  const { Store } = require(path.join(root, 'src/main/store'));
+  const { SyncClient } = require(path.join(root, 'src/main/syncclient'));
+  const phone = new Store({ dir: fs.mkdtempSync(path.join(require('os').tmpdir(), 'ujd-phone-')) });
+  phone.setSyncCode(code); phone.saveSync({ address: '127.0.0.1:47800' });
+  const before = (await api.historyList()).length;
+  const r = await new SyncClient({ store: phone, fetchImpl: fetch }).run();
+  check('a phone can sync with the running app', r.ok && r.received === before && before > 0, JSON.stringify(r));
+  await ev(`window.confirm=()=>true; document.getElementById('cleanAge').value='0'; document.getElementById('cleanGo').scrollIntoView(); document.getElementById('cleanGo').click()`);
+  await sleep(600); await shot('21-delete-old');
+  check('manual delete empties the history', (await api.historyList()).length === 0);
+  await new SyncClient({ store: phone, fetchImpl: fetch }).run();
+  check('and the phone follows', phone.historyIndex().length === 0);
+
   console.log('\nConsole errors/warnings from the page:', logs.length ? '\n' + logs.join('\n') : 'none');
   const bad = results.filter((r) => !r[1]);
   console.log(`\nE2E: ${results.length - bad.length}/${results.length} checks passed`);

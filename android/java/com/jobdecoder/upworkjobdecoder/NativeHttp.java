@@ -31,18 +31,36 @@ public class NativeHttp {
         this.done = done;
     }
 
+    /**
+     * The one plain-http request the app may make: syncing with your own computer on the home network.
+     * The content is already encrypted with the pairing code.
+     */
+    public static boolean isHomeSync(URL u) {
+        if (!"http".equals(u.getProtocol()) || !"/sync".equals(u.getPath()) || u.getUserInfo() != null || u.getQuery() != null) return false;
+        String[] p = u.getHost().split("\\.", -1);
+        if (p.length != 4) return false;
+        int[] n = new int[4];
+        for (int i = 0; i < 4; i++) {
+            if (!p[i].matches("[0-9]{1,3}")) return false;
+            n[i] = Integer.parseInt(p[i]);
+            if (n[i] > 255) return false;
+        }
+        return n[0] == 10 || (n[0] == 192 && n[1] == 168) || (n[0] == 172 && n[1] >= 16 && n[1] <= 31) || (n[0] == 169 && n[1] == 254);
+    }
+
     public void start(final String id, final String method, final String url, final String headers, final String body) {
         pool.execute(new Runnable() {
             public void run() {
                 HttpURLConnection c = null;
                 try {
                     URL u = new URL(url);
-                    if (httpsOnly && !"https".equals(u.getProtocol())) throw new IOException("Only https addresses are allowed");
+                    boolean home = isHomeSync(u);
+                    if (httpsOnly && !home && !"https".equals(u.getProtocol())) throw new IOException("Only https addresses are allowed");
                     c = (HttpURLConnection) u.openConnection();
                     open.put(id, c);
-                    c.setConnectTimeout(30000);
+                    c.setConnectTimeout(home ? 6000 : 30000);
                     c.setReadTimeout(150000);
-                    c.setInstanceFollowRedirects(true);
+                    c.setInstanceFollowRedirects(!home);
                     c.setRequestMethod(method);
                     String[] h = headers.length() == 0 ? new String[0] : headers.split("\n", -1);
                     for (int i = 0; i + 1 < h.length; i += 2) c.setRequestProperty(h[i], h[i + 1]);

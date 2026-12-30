@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.3.0
+
+### New: sync between computer and phone
+- The computer keeps the main copy. The phone syncs with it over your own Wi-Fi, with no cloud server.
+- Turn it on in **AI keys & settings → Phone sync**, then type the address and pairing code on the phone.
+- Synced: job history (with proposal edits), learning marks and your proposal profile. The newest change wins.
+- **Not** synced: AI keys, GitHub token, theme and lesson language. Set these on each device.
+- The data is encrypted with the pairing code (AES-256-GCM).
+- The phone syncs when the app opens, when you return to it, shortly after changes and every 3 minutes while open. The computer app must be open.
+
+### Phone keeps 30 days
+- Jobs older than 30 days are removed from the phone, but only after the computer has them. Nothing is removed from an unpaired phone.
+- Deleting a job on the phone removes only the phone copy. Deleting on the computer also removes it from the phone.
+
+### Computer keeps everything
+- The 300-job history limit is gone. Older jobs that had dropped off the list but are still on disk come back.
+- New **Delete old data** card: delete jobs older than 1, 3, 6 or 12 months, or all, and clear learning marks.
+
+### Android note
+- Plain http is now switched on in the app, and used only for sync with a home-network address. All other requests still require https.
+
 ## 1.2.1
 
 - Fixed: the Windows app from GitHub showed the default Electron icon instead of the app icon.

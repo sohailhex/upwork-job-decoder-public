@@ -129,6 +129,12 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        js("window.__native&&window.__native.resume&&window.__native.resume()");
+    }
+
+    @Override
     protected void onPause() {
         js("window.__native&&window.__native.pause()");
         super.onPause();

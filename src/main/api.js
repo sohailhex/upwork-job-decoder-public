@@ -138,6 +138,19 @@ class Api {
   historyList() { return this.store.historyIndex(); }
   historyGet(id) { return this.store.loadAnalysis(id); }
   historyDelete(id) { this.store.deleteAnalysis(id); return this.store.historyIndex(); }
+  /** Delete saved jobs older than `days` (0 = all of them). Returns how many were removed. */
+  historyCleanup({ days }) {
+    const n = Number(days);
+    if (!Number.isFinite(n) || n < 0) throw new Error('Choose what to delete.');
+    const before = new Date(Date.now() - n * 86400000).toISOString();
+    const running = this.running && this.analyzer.current ? this.analyzer.current.id : null;
+    const ids = this.store.historyIndex().filter((x) => x.id !== running && (n === 0 || x.createdAt < before)).map((x) => x.id);
+    for (const id of ids) this.store.deleteAnalysis(id);
+    return { removed: ids.length, left: this.store.historyIndex().length };
+  }
+  learnClear() { for (const id of Object.keys(this.store.learn())) this.store.setLearn(id, null); return { ok: true }; }
+  /** The job being written right now, which sync must leave alone. */
+  runningId() { return this.running && this.analyzer.current ? this.analyzer.current.id : null; }
   historyMarkdown(id) { const a = this.store.loadAnalysis(id); if (!a) throw new Error('Not found.'); return { name: (a.title || 'job').replace(/[^\w .-]+/g, '').trim().slice(0, 60) || 'job', markdown: toMarkdown(a) }; }
 
   learnList() {

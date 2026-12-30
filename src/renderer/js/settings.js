@@ -7,8 +7,8 @@
 
   async function render(view) {
     view.textContent = '';
-    let data; let keys; let ss;
-    try { data = await call('settingsGet'); const kl = await call('keysList'); keys = kl.keys; data.githubToken = kl.githubToken; ss = await call('skillscopeInfo'); } catch (e) { view.append(h('div', { class: 'notice err' }, e.message)); return; }
+    let data; let keys; let ss; let sync;
+    try { data = await call('settingsGet'); const kl = await call('keysList'); keys = kl.keys; data.githubToken = kl.githubToken; ss = await call('skillscopeInfo'); sync = await call('syncInfo'); } catch (e) { view.append(h('div', { class: 'notice err' }, e.message)); return; }
     const S = data.settings;
     const providers = data.providers;
     const provById = Object.fromEntries(providers.map((p) => [p.id, p]));
@@ -20,7 +20,7 @@
 
     function draw() {
       page.textContent = '';
-      page.append(profileCard(), freeCard(), keysCard(), githubCard(), skillscopeCard(), generalCard());
+      page.append(...[profileCard(), syncCard(), freeCard(), keysCard(), githubCard(), skillscopeCard(), dataCard(), generalCard()].filter(Boolean));
     }
 
     /* ---- profile for proposals ---- */
@@ -153,6 +153,61 @@
         h('p', { class: 'muted small' }, 'This app only reads SkillScope\u2019s saved history. It never changes your SkillScope. Trend icons for skills SkillScope tracks appear instantly and match what you see there.'),
         h('div', { class: 'row' }, h('button', { class: 'btn', onclick: async () => { const r = await call('skillscopeOpen'); toast(r.ok ? 'Opening SkillScope\u2026' : r.message, r.ok ? 'ok' : 'warn', 6000); } }, 'Open SkillScope'),
           h('button', { class: 'btn', onclick: async () => { const r = await call('pickSkillscopeFolder'); if (r.ok) { ss = r.info; toast('Folder saved', 'ok'); draw(); } } }, 'Choose data folder\u2026')));
+    }
+
+    /* ---- sync between computer and phone ---- */
+    function syncCard() {
+      const card = h('div', { class: 'card', id: 'syncCard' });
+      const redraw = async (info) => { sync = info || await call('syncInfo'); card.replaceWith(syncCard()); };
+      const last = sync.lastSync ? 'Last sync: ' + fmtDate(new Date(sync.lastSync).toISOString()) : 'Not synced yet.';
+      const act = (fn) => async (e) => { const b = e.currentTarget; b.disabled = true; try { await fn(); } catch (er) { toast(er.message, 'err', 8000); } b.disabled = false; };
+      const report = (r) => toast(r.ok ? `Synced: ${r.sent} sent, ${r.received} received` + (r.removed ? `, ${r.removed} old removed from this phone` : '') : r.message, r.ok ? 'ok' : 'err', 8000);
+
+      if (sync.role === 'desktop') {
+        card.append(h('h2', null, '\uD83D\uDD04 Phone sync'),
+          h('p', { class: 'muted' }, 'This computer keeps the main copy of your history, learning list and profile. Your phone syncs with it over the same Wi-Fi and keeps the last 30 days. AI keys and the GitHub token are never sent.'));
+        if (!sync.enabled) {
+          card.append(h('button', { class: 'btn primary', id: 'syncOn', onclick: act(async () => redraw(await call('syncSet', { enabled: true }))) }, 'Turn on phone sync'));
+          return card;
+        }
+        if (sync.error) card.append(h('div', { class: 'notice err' }, sync.error));
+        card.append(h('p', null, 'On the phone open ', h('b', null, 'AI keys \u2192 Computer sync'), ' and type these:'),
+          h('dl', { class: 'kv' },
+            h('dt', null, 'Address'), h('dd', { id: 'syncAddress' }, sync.addresses.length ? sync.addresses.map((a) => h('div', null, h('b', null, a))) : 'No home network found. Connect this computer to Wi-Fi.'),
+            h('dt', null, 'Pairing code'), h('dd', null, h('b', { id: 'syncCode' }, sync.code))),
+          h('p', { class: 'muted small' }, last + ' Keep this app open while the phone syncs. If Windows asks about the firewall, allow it on private networks.'),
+          h('div', { class: 'row' },
+            h('button', { class: 'btn', onclick: act(async () => redraw()) }, 'Refresh'),
+            h('button', { class: 'btn', onclick: act(async () => { if (!confirm('Make a new code? The phone must then be paired again.')) return; redraw(await call('syncSet', { newCode: true })); }) }, 'New code'),
+            h('button', { class: 'btn', onclick: act(async () => redraw(await call('syncSet', { enabled: false }))) }, 'Turn off')));
+        return card;
+      }
+
+      const address = h('input', { type: 'text', id: 'syncAddr', value: sync.address || '', placeholder: 'e.g. 192.168.1.5:47800', autocomplete: 'off' });
+      const code = h('input', { type: 'text', id: 'syncPair', placeholder: sync.paired ? 'Saved. Type only to change it.' : 'XXXX-XXXX-XXXX-XXXX', autocomplete: 'off', autocapitalize: 'characters' });
+      card.append(h('h2', null, '\uD83D\uDD04 Computer sync'),
+        h('p', { class: 'muted' }, 'On the computer open AI keys & settings \u2192 Phone sync, turn it on, then type its address and code here. Use the same Wi-Fi. This phone keeps the last 30 days; older jobs are removed here once the computer has them.'),
+        h('label', { class: 'f' }, 'Computer address'), address, h('label', { class: 'f' }, 'Pairing code'), code,
+        h('p', { class: 'muted small', id: 'syncStatus' }, (sync.paired ? last : 'Not paired yet. Nothing is removed from this phone until it is.') + (sync.lastError ? ' ' + sync.lastError : '')),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn primary', id: 'syncGo', onclick: act(async () => { const r = await call('syncSet', { address: address.value, code: code.value }); report(r.result); await redraw(r); }) }, sync.paired ? 'Sync now' : 'Pair and sync'),
+          sync.paired ? h('button', { class: 'btn', onclick: act(async () => { if (!confirm('Stop syncing with this computer? Jobs on this phone stay.')) return; redraw(await call('syncSet', { unpair: true })); }) }, 'Unpair') : null));
+      return card;
+    }
+
+    /* ---- delete old data (computer) ---- */
+    function dataCard() {
+      if (sync.role !== 'desktop') return null;
+      const age = h('select', { id: 'cleanAge' }, [['30', 'Older than 1 month'], ['90', 'Older than 3 months'], ['180', 'Older than 6 months'], ['365', 'Older than 1 year'], ['0', 'All history']].map(([v, l]) => h('option', { value: v }, l)));
+      return h('div', { class: 'card' }, h('h2', null, '\uD83E\uDDF9 Delete old data'),
+        h('p', { class: 'muted' }, 'This computer keeps everything until you delete it. Jobs you delete here are also removed from the paired phone at its next sync. This cannot be undone.'),
+        h('div', { class: 'row' }, age,
+          h('button', { class: 'btn', id: 'cleanGo', onclick: async () => {
+            const label = age.options[age.selectedIndex].textContent;
+            if (!confirm(`Delete saved jobs: ${label.toLowerCase()}? This cannot be undone.`)) return;
+            try { const r = await call('historyCleanup', { days: Number(age.value) }); toast(`${r.removed} deleted, ${r.left} kept`, 'ok'); UJD.refreshBadges(); } catch (e) { toast(e.message, 'err'); }
+          } }, 'Delete history'),
+          h('button', { class: 'btn', onclick: async () => { if (!confirm('Clear every Learning / Learned mark? This cannot be undone.')) return; try { await call('learnClear'); toast('Learning marks cleared', 'ok'); UJD.refreshBadges(); } catch (e) { toast(e.message, 'err'); } } }, 'Clear learning marks')));
     }
 
     /* ---- general ---- */
